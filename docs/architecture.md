@@ -10,7 +10,7 @@ Three words to know:
 
 - **Image**: a frozen package (a minimal Linux, Node, our code). Like an installer. It never changes while running.
 - **Container**: a running copy of an image. Like an app launched from the installer. You can run many from one image. Deleting a container deletes what it wrote, unless it wrote to a volume.
-- **Dockerfile**: the recipe for building *our* image. Ours is `Dockerfile`, about ten commented lines.
+- **Dockerfile**: the recipe for building _our_ image. Ours is `Dockerfile`, about ten commented lines.
 
 ## 2. The app
 
@@ -46,31 +46,32 @@ It prints logs (one JSON line per request) to the terminal, called stdout/stderr
 - **Network names**: Compose puts both containers on a private network. The app reaches the database at the host name `db`, which is just the service name.
 - **Port mapping** `3000:3000`: containers are sealed boxes. This line opens one door from your Mac's port 3000 to the app's port 3000.
 - **Volume** `pgdata`: containers forget everything when removed. A named volume is a folder managed by Docker that survives. That is where PostgreSQL keeps its data. `docker compose down -v` deletes it, which is how you reset.
-- **Seeding**: the PostgreSQL image runs every file in `/docker-entrypoint-initdb.d` once, when its data folder is empty. We put `db/init.sql` there, so tables and the 12 events appear on first start. After a reset it happens again. The SQL is also written so running it twice does no harm.
+- **Seeding**: the PostgreSQL image runs every file in `/docker-entrypoint-initdb.d` once, when its data folder is empty. We put `db/init.sql` there, so tables and the 12 events appear on first start. After a reset it happens again. The SQL is also written so running it twice does no harm. [Details](docs/architecture/seeding.md)
+
 - **Health check + `depends_on`**: the database takes a few seconds to be ready. Compose runs `pg_isready` repeatedly and starts the app only when it passes. The app also retries by itself for up to 30 seconds, because AWS ECS has no such "wait for" feature.
 
 ## 4. AWS in plain words
 
 AWS rents you computers and services by the hour, over the internet. Each service does one job:
 
-| Service | Plain description | In this project |
-| --- | --- | --- |
-| **ECR** (Elastic Container Registry) | A private shelf for Docker images | Stores our app image |
-| **ECS** (Elastic Container Service) | Tells machines which containers to run and keeps them running | Runs our app container |
-| **EC2** | Rented virtual machines | The machines ECS uses (our "launch type") |
-| **RDS** (Relational Database Service) | PostgreSQL run for you | Replaces our `db` container |
-| **IAM** (Identity and Access Management) | Who may do what | Gives the container only the access it needs |
-| **Secrets Manager** | A safe for passwords | Holds the DB password |
-| **CloudWatch Logs** | A place to read what your programs printed | Receives the app's log lines |
+| Service                                  | Plain description                                             | In this project                              |
+| ---------------------------------------- | ------------------------------------------------------------- | -------------------------------------------- |
+| **ECR** (Elastic Container Registry)     | A private shelf for Docker images                             | Stores our app image                         |
+| **ECS** (Elastic Container Service)      | Tells machines which containers to run and keeps them running | Runs our app container                       |
+| **EC2**                                  | Rented virtual machines                                       | The machines ECS uses (our "launch type")    |
+| **RDS** (Relational Database Service)    | PostgreSQL run for you                                        | Replaces our `db` container                  |
+| **IAM** (Identity and Access Management) | Who may do what                                               | Gives the container only the access it needs |
+| **Secrets Manager**                      | A safe for passwords                                          | Holds the DB password                        |
+| **CloudWatch Logs**                      | A place to read what your programs printed                    | Receives the app's log lines                 |
 
 **EC2 vs Fargate launch type.** ECS can run containers two ways. With **EC2** you rent and look after the machines yourself, and ECS puts containers on them. With **Fargate** AWS hides the machines. This project uses EC2, because it shows what is underneath.
 
 **Task definition, task.** A task definition is the recipe (image, memory, ports, env vars, log destination, roles). A task is one running copy of that recipe.
 
-**IAM and least privilege.** An IAM *role* is an identity a service can borrow. A *policy* lists allowed actions on named things, such as "read this one secret". Least privilege means giving each role the minimum. We make two roles:
+**IAM and least privilege.** An IAM _role_ is an identity a service can borrow. A _policy_ lists allowed actions on named things, such as "read this one secret". Least privilege means giving each role the minimum. We make two roles:
 
-- an *execution role* for ECS to pull the image, read the secret and write logs,
-- a *task role* for our code. It has no permissions, because the app only talks to PostgreSQL.
+- an _execution role_ for ECS to pull the image, read the secret and write logs,
+- a _task role_ for our code. It has no permissions, because the app only talks to PostgreSQL.
 
 ## 5. Floci: fake AWS on your laptop
 
